@@ -80,7 +80,7 @@ export class AirportSystem {
     const center = c.mode === 'free' ? f.camGeo : c.target;
     const cands = range > 4e6 ? this.db.list.filter(a => a.type === 0 && a.sched) : this.db.near(center.lat, center.lon, Math.min(4e6, range * 2.2), maxType);
     let n = 0;
-    const grid = new Set(), cell = range > 4e6 ? 46 : range > 8e5 ? 34 : 24;
+    const grid = new Set(), cell = range > 1.5e6 ? 90 : range > 4e5 ? 46 : range > 1.5e5 ? 34 : 24;
     cands.sort((x, y) => x.type - y.type || (y.sched ? 1 : 0) - (x.sched ? 1 : 0));
     for (const a of cands) {
       if (n > 1500) break;
@@ -90,8 +90,9 @@ export class AirportSystem {
       if (!p || p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
       if (this.scenes.get(a.icao)?.state === 'complete' && p.d < 6000) continue;
       // declutter by real distance from the camera (perspective views show far-away fields)
-      const lim = a.type === 0 ? 1e9 : a.type === 1 ? Math.max(120000, range * 1.2) : Math.max(25000, range * 0.5);
+      const lim = a.type === 0 ? 1e9 : a.type === 1 ? (range > 7e5 ? 0 : Math.max(120000, range * 1.2)) : (range > 1.2e5 ? 0 : Math.max(25000, range * 0.5));
       if (p.d > lim && a !== this.selected) continue;
+      if (a.type === 0 && range > 1.5e6 && !a.sched && a !== this.selected) continue; // global view: scheduled hubs only
       const gk = Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell);
       if (grid.has(gk) && a !== this.selected) continue;
       grid.add(gk);

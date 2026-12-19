@@ -100,18 +100,20 @@ async function night({ z, x, y }) {
   const tf = (layer) => { const k = S * sub / layer.extent; g.setTransform(k, 0, 0, k, -ox * S, -oy * S); return k; };
   const path = (geom, close) => { g.beginPath(); for (const ring of geom) { ring.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); if (close) g.closePath(); } };
   g.globalCompositeOperation = 'lighter';
-  // towns: diffuse glow (visible from far away)
+  // towns: diffuse glow (what you see from orbit), sized by place class and rank
+  const low = z <= 8;
   const place = vt.layers.place;
   if (place && z <= 12) {
     const k = tf(place);
     for (let i = 0; i < place.length; i++) {
-      const f = place.feature(i), c = f.properties.class;
-      const rad = { city: 9000, town: 3500, village: 1200, suburb: 1500, hamlet: 350 }[c];
+      const f = place.feature(i), c = f.properties.class, rank = f.properties.rank || 10;
+      let rad = { city: 9000, town: 3500, village: 1200, suburb: 1500, quarter: 900, neighbourhood: 600, hamlet: 350 }[c];
       if (!rad) continue;
-      const p = f.loadGeometry()[0][0], r = rad / mpp / k;
+      if (c === 'city') rad *= rank <= 2 ? 2.2 : rank <= 4 ? 1.6 : rank <= 6 ? 1.2 : 1;
+      const p = f.loadGeometry()[0][0], rpx = rad / mpp, r = Math.max(rpx, low ? 1.6 : 1) / k;
+      const a = Math.min(1, (c === 'city' ? 0.75 : c === 'town' ? 0.55 : 0.4) * (low ? 1.6 : 1) * Math.min(1, rpx / 1.2 + 0.35));
       const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-      const a = c === 'city' ? 0.5 : c === 'town' ? 0.4 : 0.3;
-      gr.addColorStop(0, `rgba(255,190,110,${a})`); gr.addColorStop(0.5, `rgba(255,170,90,${a * 0.35})`); gr.addColorStop(1, 'rgba(255,160,80,0)');
+      gr.addColorStop(0, `rgba(255,196,120,${a})`); gr.addColorStop(0.45, `rgba(255,172,92,${a * 0.4})`); gr.addColorStop(1, 'rgba(255,160,80,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); any = true;
     }
   }
@@ -122,7 +124,16 @@ async function night({ z, x, y }) {
     for (let i = 0; i < lu.length; i++) {
       const f = lu.feature(i), c = f.properties.class;
       const a = { residential: 0.07, commercial: 0.14, retail: 0.14, industrial: 0.1, railway: 0.06, neighbourhood: 0.05 }[c];
-      if (!a) continue;
+      if (!a) {
+        // low zooms carry suburbs/quarters as points: small glows
+        if (low && f.type === 1 && (c === 'suburb' || c === 'quarter')) {
+          const p = f.loadGeometry()[0][0], k = S * sub / lu.extent, r = Math.max(1.2, 1400 / mpp) / k;
+          const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+          gr.addColorStop(0, 'rgba(255,190,115,0.45)'); gr.addColorStop(1, 'rgba(255,170,90,0)');
+          g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); any = true;
+        }
+        continue;
+      }
       g.fillStyle = `rgba(255,175,95,${a})`; path(f.loadGeometry(), true); g.fill('evenodd'); any = true;
     }
   }
@@ -144,8 +155,8 @@ async function night({ z, x, y }) {
       const f = tr.feature(i), p = f.properties;
       const w = ROAD_W[p.class]; if (!w || f.type !== 2 || p.brunnel === 'tunnel') continue;
       const major = p.class === 'motorway' || p.class === 'trunk' || p.class === 'primary';
-      const lw = Math.max(0.35, (w + 10) / mpp / k);
-      const bright = major ? 0.75 : p.class === 'service' ? 0.3 : 0.55;
+      const lw = Math.max(low ? 0.9 : 0.35, (w + 10) / mpp) / k;
+      const bright = low ? (major ? 0.35 : 0.2) : major ? 0.75 : p.class === 'service' ? 0.3 : 0.55;
       g.lineCap = 'round'; g.lineJoin = 'round';
       g.strokeStyle = major ? `rgba(255,214,160,${bright})` : `rgba(255,170,80,${bright})`;
       g.lineWidth = lw; path(f.loadGeometry(), false); g.stroke(); any = true;
