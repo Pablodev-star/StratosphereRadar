@@ -32,6 +32,8 @@ class FrameSync {
   constructor(app) { this.app = app; }
   lateUpdate(f, engine) {
     const cam = engine.camera, r = engine.renderer;
+    // followed aircraft moved this frame: re-anchor the camera on its final position (no 1-frame lag)
+    if (engine.controls.mode === 'follow') { engine.controls.update(0); cam.updateMatrixWorld(); }
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     lightUniforms.uInvRes.value.set(2 / size.x, 2 / size.y);
     lightUniforms.uPxScale.value = size.y / (2 * Math.tan(cam.fov * DEG / 2));

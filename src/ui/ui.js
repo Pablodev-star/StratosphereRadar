@@ -402,10 +402,19 @@ export class UI {
     this.viewbar.classList.add('on');
   }
   follow(a) {
-    this.engine.controls.setFollow(() => a.state && { lat: a.state.lat, lon: a.state.lon, h: a.state.h + (a.state.ground ? 3 : 0) }, { range: Math.max(80, a.info.len * 4), tilt: 70 });
+    this.engine.controls.setFollow(this.aircraftAnchor(a, 3), { range: Math.max(80, a.info.len * 4), tilt: 70 });
     this.setViewbar([['Seguir', () => this.follow(a), true], ['Cabina', () => this.cockpit(a)], ['Ala', () => this.wing(a)]]);
   }
-  chase(a) { this.engine.controls.setFollow(() => a.state && { lat: a.state.lat, lon: a.state.lon, h: a.state.h }, { range: a.info.len * 2.2, tilt: 78 }); this.engine.controls.heading = a.state.track; this.setViewbar([['Exterior', () => this.chase(a), true], ['Cabina', () => this.cockpit(a)], ['Ala', () => this.wing(a)]]); }
+  // camera anchor = the drawn model (includes stand/taxiway snapping and gear height), else the state
+  aircraftAnchor(a, groundLift = 0) {
+    const g = { lat: 0, lon: 0, h: 0 };
+    return () => {
+      const m = this.app.traffic.models.get(a.hex);
+      if (m && m.visible !== false) { ecefToGeodetic(m.position, g); g.h += (m.userData.dims?.R || 2) * 0.5; return g; }
+      return a.state && { lat: a.state.lat, lon: a.state.lon, h: a.state.h + (a.state.ground ? groundLift : 0) };
+    };
+  }
+  chase(a) { this.engine.controls.setFollow(this.aircraftAnchor(a), { range: a.info.len * 2.2, tilt: 78 }); this.engine.controls.heading = a.state.track; this.setViewbar([['Exterior', () => this.chase(a), true], ['Cabina', () => this.cockpit(a)], ['Ala', () => this.wing(a)]]); }
   attached(a, local, yaw, pitch, kind) {
     const tr = this.app.traffic;
     this.engine.controls.setFree({

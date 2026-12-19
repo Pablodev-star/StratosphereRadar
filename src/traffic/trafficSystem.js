@@ -97,7 +97,8 @@ export class TrafficSystem {
       const realPx = (a.info.len / dist) * (H / (2 * Math.tan(cam.fov * DEG / 2)));
       a._modelVisible = realPx > 14 && a._near;
       this.screen.push(a);
-      if (a._modelVisible && a !== this.selected) continue;
+      // the followed aircraft's model is the subject of the view: no icon on top of it
+      if (a._modelVisible && (a !== this.selected || this.engine.controls.mode !== 'orbit')) continue;
       const sel = a === this.selected;
       const col = sel ? [1, 1, 1] : a.emergency || ['7500', '7600', '7700'].includes(a.squawk) ? [1, 0.15, 0.2] : altColor((s.h || 0) / FT, s.ground);
       const base = a.icon === 'wide' || a.icon === 'quad' ? 30 : a.icon === 'light' || a.icon === 'heli' || a.icon === 'glider' ? 20 : 25;
@@ -186,11 +187,12 @@ export class TrafficSystem {
   // ------------------------------------------------------------------ labels
   updateLabels(cam, W, H) {
     const show = [];
-    if (this.selected?._vis) show.push(this.selected);
+    if (this.selected?._vis && !(this.selected._modelVisible && this.engine.controls.mode !== 'orbit')) show.push(this.selected);
     if (this.hovered?._vis && this.hovered !== this.selected) show.push(this.hovered);
     // label nearby aircraft when zoomed in
     if (this.engine.controls.range < 120000) {
-      const vis = this.screen.filter(a => a._vis && a.callsign).sort((x, y) => x._scr.d - y._scr.d).slice(0, 14);
+      const following = this.engine.controls.mode !== 'orbit';
+      const vis = this.screen.filter(a => a._vis && a.callsign && !(following && a._modelVisible && a === this.selected)).sort((x, y) => x._scr.d - y._scr.d).slice(0, 14);
       for (const a of vis) if (!show.includes(a)) show.push(a);
     }
     const keep = new Set();

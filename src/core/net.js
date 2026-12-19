@@ -13,6 +13,8 @@ export const viaRelay = url => `${relayBase()}?url=${encodeURIComponent(url)}`;
 
 export async function apiFetch(url, opts = {}) {
   const host = new URL(url).hostname;
+  // never let a stalled provider block a polling loop
+  if (!opts.signal) opts = { ...opts, signal: AbortSignal.timeout(opts.timeout || 20000) };
   const relay = relayBase();
   const useRelayFirst = relay && !relayFailed.v && (NO_CORS.has(host) || opts.relayFirst);
   if (useRelayFirst) {

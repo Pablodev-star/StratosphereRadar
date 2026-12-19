@@ -20,7 +20,7 @@ export function relayTarget(reqUrl) {
 
 export async function relayFetch(target, method = 'GET', body, contentType) {
   const r = await fetch(target, {
-    method, body: method === 'POST' ? body : undefined,
+    method, body: method === 'POST' ? body : undefined, signal: AbortSignal.timeout(method === 'POST' ? 60000 : 25000),
     headers: { 'User-Agent': 'StratosphereRadar/1.0 (+https://github.com/Pablodev-star/StratosphereRadar)', ...(contentType ? { 'Content-Type': contentType } : {}) },
   });
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': PASS_HEADERS.join(', '), 'Cache-Control': 'no-store' };
