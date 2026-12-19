@@ -388,6 +388,13 @@ export class CloudRenderer {
     this.idx = 0;
   }
   get uniforms() { return this.march.uniforms; }
+  setQuality(q) {
+    this.quality = q;
+    const u = this.march.uniforms;
+    u.uSteps.value = [36, 64, 90, 128][q]; u.uStepK.value = [0.09, 0.05, 0.035, 0.025][q]; u.uDetailOn.value = q >= 1 ? 1 : 0;
+    const scale = q === 0 ? 0.34 : 0.5;
+    if (scale !== this.scale && this.fullW) { this.scale = scale; this.setSize(this.fullW, this.fullH); }
+  }
   setSize(W, H) {
     this.width = Math.max(1, Math.round(W * this.scale)); this.height = Math.max(1, Math.round(H * this.scale));
     this.cur?.dispose(); this.hist?.forEach(t => t.dispose());

@@ -86,6 +86,7 @@ export class App {
     e.pipeline.quality = q + 1;
     e.pixelRatio = Math.min(devicePixelRatio || 1, q >= 3 ? 2.5 : q === 2 ? 2 : q === 1 ? 1.5 : 1);
     e.globe.lodFactor = [1.8, 1.2, 1.0, 0.8][q];
+    this.weather?.clouds?.setQuality(q);
     e.resize();
   }
 }
