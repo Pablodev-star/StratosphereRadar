@@ -113,12 +113,12 @@ void main() {
       vec2 o = vec2(k & 1, k >> 1);
       vec2 uv = i0 + o * uCloudTexel;
       vec4 info = texture(uCloudInfo, uv);
-      float clip = min(info.g, 1e9);
+      float clip = min(info.g * 1000.0, 1e9);
       float w = ((o.x > 0.5) ? f.x : 1.0 - f.x) * ((o.y > 0.5) ? f.y : 1.0 - f.y);
       w *= 1.0 / (1e-3 + abs(clip - sd) / max(sd, 1.0));
       vec4 c = texture(uClouds, uv);
       cloud += c * w; wsum += w;
-      cloudDist = min(cloudDist, info.r);
+      cloudDist = min(cloudDist, info.r * 1000.0);
     }
     cloud /= max(wsum, 1e-6);
     if (cloud.a < 0.002 && dot(cloud.rgb, vec3(1.0)) < 1e-4) cloudDist = 1e30;

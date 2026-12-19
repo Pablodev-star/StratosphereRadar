@@ -80,6 +80,8 @@ export class AirportSystem {
     const center = c.mode === 'free' ? f.camGeo : c.target;
     const cands = range > 4e6 ? this.db.list.filter(a => a.type === 0 && a.sched) : this.db.near(center.lat, center.lon, Math.min(4e6, range * 2.2), maxType);
     let n = 0;
+    const grid = new Set(), cell = range > 4e6 ? 46 : range > 8e5 ? 34 : 24;
+    cands.sort((x, y) => x.type - y.type || (y.sched ? 1 : 0) - (x.sched ? 1 : 0));
     for (const a of cands) {
       if (n > 1500) break;
       if (a.type > maxType) continue;
@@ -87,10 +89,16 @@ export class AirportSystem {
       const p = projectPoint(a.pos, cam, W, H, a._scr || (a._scr = {}));
       if (!p || p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
       if (this.scenes.get(a.icao)?.state === 'complete' && p.d < 6000) continue;
+      // declutter by real distance from the camera (perspective views show far-away fields)
+      const lim = a.type === 0 ? 1e9 : a.type === 1 ? Math.max(120000, range * 1.2) : Math.max(25000, range * 0.5);
+      if (p.d > lim && a !== this.selected) continue;
+      const gk = Math.floor(p.x / cell) + ',' + Math.floor(p.y / cell);
+      if (grid.has(gk) && a !== this.selected) continue;
+      grid.add(gk);
       n++;
       this.screen.push(a);
       const col = a === this.selected ? [1, 1, 1] : a.type === 0 ? [0.36, 0.82, 1.0] : a.type === 1 ? [0.55, 0.78, 0.95] : [0.7, 0.75, 0.8];
-      this.icons.push(p.x, p.y, a.type === 0 ? 20 : a.type === 1 ? 15 : 10, 0, ...col, a.type === 2 ? 0.75 : 0.95, Math.min(2, a.type));
+      this.icons.push(p.x, p.y, (a.type === 0 ? 20 : a.type === 1 ? 15 : 10) * (range > 4e6 ? 0.7 : 1), 0, ...col, a.type === 2 ? 0.75 : 0.95, Math.min(2, a.type));
     }
     this.icons.end();
 

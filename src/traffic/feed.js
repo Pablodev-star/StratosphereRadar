@@ -2,6 +2,7 @@
 //  - adsb.lol (open data, ODbL): regional queries (<=250 NM), includes type & registration.
 //  - OpenSky Network (anonymous REST): global snapshot, limited daily credits, used for zoomed-out views.
 import { NM, KT, FT } from '../core/geo.js';
+import { apiFetch } from '../core/net.js';
 
 const now = () => Date.now();
 
@@ -38,7 +39,7 @@ export class TrafficFeed {
     this.region = null; // { lat, lon, radiusNm }
     this.globalWanted = false;
     this.lastRegional = 0; this.lastGlobal = 0;
-    this.regionalInterval = 4000;
+    this.regionalInterval = 4000; this.baseInterval = 4000;
     this.globalInterval = 75000;
     this.openskyRemaining = Infinity;
     this.busyR = false; this.busyG = false;
@@ -58,16 +59,27 @@ export class TrafficFeed {
     if (this.region && !this.busyR && (force || t - this.lastRegional > this.regionalInterval * (1 + this.failR))) this.fetchRegional();
     if (this.globalWanted && !this.busyG && (force || t - this.lastGlobal > this.globalInterval) && this.openskyRemaining > 8) this.fetchGlobal();
   }
+  // Adapt the polling interval to the provider's published budget (x-ratelimit-* headers) so the
+  // daily quota is never exhausted; dead reckoning fills the gaps between updates.
+  respectLimits(r) {
+    const rem = +r.headers.get('x-ratelimit-remaining'), reset = +r.headers.get('x-ratelimit-reset');
+    if (r.headers.has('x-ratelimit-remaining') && reset > 0) {
+      this.regionalInterval = Math.min(120000, Math.max(this.baseInterval, (reset / Math.max(1, rem - 5)) * 1000 * 1.15));
+    }
+    if (r.status === 429) this.regionalInterval = Math.min(300000, Math.max(30000, (+r.headers.get('retry-after') || 60) * 1000));
+  }
   async fetchRegional() {
     this.busyR = true; this.lastRegional = now();
     const { lat, lon, radiusNm } = this.region;
     const urls = [
       `https://api.adsb.lol/v2/point/${lat.toFixed(3)}/${lon.toFixed(3)}/${Math.round(radiusNm)}`,
       `https://api.airplanes.live/v2/point/${lat.toFixed(3)}/${lon.toFixed(3)}/${Math.round(radiusNm)}`,
+      `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(3)}/lon/${lon.toFixed(3)}/dist/${Math.round(Math.min(250, radiusNm))}`,
     ];
     for (const url of urls) {
       try {
-        const r = await fetch(url, { cache: 'no-store' });
+        const r = await apiFetch(url, { cache: 'no-store' });
+        this.respectLimits(r);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const j = await r.json();
         const t = j.now ?? now();
@@ -84,7 +96,7 @@ export class TrafficFeed {
   async fetchGlobal() {
     this.busyG = true; this.lastGlobal = now();
     try {
-      const r = await fetch('https://opensky-network.org/api/states/all?extended=1', { cache: 'no-store' });
+      const r = await apiFetch('https://opensky-network.org/api/states/all?extended=1', { cache: 'no-store' });
       const rem = r.headers.get('X-Rate-Limit-Remaining');
       if (rem != null) this.openskyRemaining = +rem;
       if (r.status === 429) { this.globalInterval = 30 * 60000; throw new Error('OpenSky rate limit'); }

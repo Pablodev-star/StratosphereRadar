@@ -3,6 +3,7 @@
 //  - taxiways/taxilanes/aprons/stands/holding points/signs/terminals/hangars/tower/windsock/
 //    jet bridges from OpenStreetMap (Overpass API)
 import * as THREE from 'three';
+import { apiFetch } from '../core/net.js';
 import { geodeticToEcef, enuMatrix, toLocalEN, fromLocalEN, FT, DEG } from '../core/geo.js';
 import { DEM } from '../core/dem.js';
 import { litMaterial } from '../render/litMaterial.js';
@@ -31,7 +32,7 @@ export async function overpass(query) {
   let lastErr;
   for (const url of OVERPASS) {
     try {
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const r = await apiFetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       osmCache.set(query, j);

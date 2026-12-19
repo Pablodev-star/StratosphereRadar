@@ -1,4 +1,5 @@
 import { h, icon, esc } from './dom.js';
+import { apiFetch } from '../core/net.js';
 import { clock } from '../core/clock.js';
 import { FT, KT, haversine, geodeticToEcef, enuMatrix, DEG, ecefToGeodetic } from '../core/geo.js';
 import { sunElevation } from '../core/astro.js';
@@ -185,7 +186,7 @@ export class UI {
     this.panel.innerHTML = '';
     const photo = h('img', { class: 'photo', alt: '' });
     const credit = h('div', { class: 'note' });
-    fetch(`https://api.planespotters.net/pub/photos/hex/${a.hex}`).then(r => r.json()).then(j => {
+    apiFetch(`https://api.planespotters.net/pub/photos/hex/${a.hex}`).then(r => r.json()).then(j => {
       const p = j.photos?.[0];
       if (p) { photo.src = p.thumbnail_large.src; credit.innerHTML = `Foto: <a href="${esc(p.link)}" target="_blank">© ${esc(p.photographer)} / Planespotters.net</a>`; }
       else photo.remove();

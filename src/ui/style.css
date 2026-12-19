@@ -183,3 +183,5 @@ table.t th { color: var(--mut); font-weight: 600; font-size: 11px; text-transfor
   .attrib { display: none; }
   .viewbar { bottom: calc(52px + var(--safe-b)); }
 }
+.cyclone { position: absolute; left: 0; top: 0; padding: 5px 9px; border-radius: 9px; background: rgba(40,8,30,.72); border: 1px solid rgba(255,120,190,.35); font-size: 12px; white-space: nowrap; backdrop-filter: blur(6px); display: flex; flex-direction: column; pointer-events: none; }
+.cyclone span { color: #f2c6dc; font-size: 11px; }

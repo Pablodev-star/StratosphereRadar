@@ -194,7 +194,12 @@ export class TrafficSystem {
       for (const a of vis) if (!show.includes(a)) show.push(a);
     }
     const keep = new Set();
+    const boxes = [];
     for (const a of show) {
+      // simple label decluttering: skip labels that would overlap an earlier (higher priority) one
+      const bx = a._scr.x + 16, by = H - a._scr.y - 10;
+      if (a !== this.selected && boxes.some(b => Math.abs(b[0] - bx) < 150 && Math.abs(b[1] - by) < 24)) continue;
+      boxes.push([bx, by]);
       let el = this.labels.get(a.hex);
       if (!el) { el = document.createElement('div'); el.className = 'ac-label'; this.labelRoot.appendChild(el); this.labels.set(a.hex, el); }
       keep.add(a.hex);

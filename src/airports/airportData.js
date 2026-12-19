@@ -1,3 +1,4 @@
+import { apiFetch } from '../core/net.js';
 // Airport database (OurAirports, public domain) + live METAR/TAF + photos + chart sources.
 import { haversine } from '../core/geo.js';
 
@@ -57,11 +58,11 @@ export class AirportDB {
     if (c && !force && Date.now() - c.fetched < 5 * 60000) return c;
     let raw = null, taf = null, src = '';
     try {
-      const r = await fetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json&taf=true`);
+      const r = await apiFetch(`https://aviationweather.gov/api/data/metar?ids=${icao}&format=json&taf=true`);
       if (r.ok) { const j = await r.json(); if (j[0]) { raw = j[0].rawOb; taf = j[0].rawTaf || null; src = 'NOAA AWC'; } }
     } catch { /* try mirror */ }
     if (!raw) {
-      try { const r = await fetch(`https://metar.vatsim.net/${icao}`); if (r.ok) { const t = (await r.text()).trim(); if (t && t.startsWith(icao)) { raw = t; src = 'NOAA (vía VATSIM)'; } } } catch { }
+      try { const r = await apiFetch(`https://metar.vatsim.net/${icao}`); if (r.ok) { const t = (await r.text()).trim(); if (t && t.startsWith(icao)) { raw = t; src = 'NOAA (vía VATSIM)'; } } } catch { }
     }
     const out = { raw, taf, src, fetched: Date.now(), parsed: raw ? parseMetar(raw) : null };
     this.metars.set(icao, out);
