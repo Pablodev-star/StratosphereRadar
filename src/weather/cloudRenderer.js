@@ -238,7 +238,9 @@ void main() {
       float seg = t1 - t0;
       float baseStep = camH > H_TOP ? max(seg / float(uSteps), 18.0) : 18.0;
       float jit = ign(gl_FragCoord.xy + float(uFrame % 16) * 5.588);
-      float t = t0;
+      // per-pixel, per-frame jitter of the whole step schedule (not only the first sample):
+      // turns step banding into noise that the temporal resolve averages out
+      float t = t0 + jit * max(baseStep, camH < 20000.0 ? 40.0 : 18.0);
       float cosS = dot(rdW, uSunDir), cosM = dot(rdW, uMoonDir);
       float ph0 = mix(hg(cosS, 0.78), hg(cosS, -0.28), 0.32);
       float ph1 = mix(hg(cosS, 0.39), hg(cosS, -0.14), 0.32);
@@ -250,7 +252,7 @@ void main() {
         if (i >= uSteps * 2 || t >= t1 || T < 0.012) break;
         float ds = max(baseStep, (t - t0) * uStepK + (camH < 20000.0 ? 22.0 : 0.0));
         ds = min(ds, 4000.0);
-        float tt = t + ds * (i == 0 ? jit : 0.5);
+        float tt = t + ds * 0.5;
         vec3 rel = rdW * tt;
         vec3 pw = uCamPos + rel;
         vec3 pa = toAtmo(pw);
