@@ -35,6 +35,7 @@ uniform int uFrame;
 uniform float uDetailOn;
 uniform float uCloudsOn, uRainOn;
 uniform vec4 uFlash[8];
+uniform vec3 uCityGlow; // upward radiance of the lit city below (light pollution on cloud bases)
 uniform int uFlashCount;
 uniform vec4 uStation;      // xyz unit dir, w = 1 + station elevation (0 = off)
 uniform vec4 uMetar[6];     // base m, top m, cover, cb
@@ -289,7 +290,8 @@ void main() {
         vec3 Lm = uMoonI * vec3(0.9, 0.95, 1.0) * phM * exp(-od) * smoothstep(-0.02, 0.05, dot(up, uMoonDir));
         // ambient sky (stronger near cloud tops) + ground bounce
         float hTop = clamp((h - 300.0) / 2500.0, 0.0, 1.0);
-        vec3 amb = skyIrradiance(pa, up) / ATM_PI * mix(0.45, 1.0, hTop) + skyIrradiance(pa, -up) / ATM_PI * 0.15;
+        vec3 amb = skyIrradiance(pa, up) / ATM_PI * mix(0.45, 1.0, hTop) + skyIrradiance(pa, -up) / ATM_PI * 0.15
+                 + uCityGlow * (1.0 - 0.7 * hTop) * exp(-length(rel) / 45000.0);
         vec3 S = (Ls + Lm) + amb * 0.85 + lightning(rel) * d;
         vec3 Sr = (uSunI * sunT * 0.08 + amb * 0.9) * 0.9;
         vec3 Sc = sig > rs ? S * (sig - rs) / sig + Sr * rs / sig : Sr;
@@ -362,7 +364,7 @@ export class CloudRenderer {
       uDepth: { value: null }, uDepthTexel: { value: new THREE.Vector2() },
       uInvProj: { value: new THREE.Matrix4() }, uCamToWorld: { value: new THREE.Matrix4() }, uLogFC: { value: 0 }, uDepthMode: { value: pipeline.depthMode },
       uCamPos: { value: new THREE.Vector3() },
-      uSunDir: { value: new THREE.Vector3() }, uSunI: { value: 20 }, uMoonDir: { value: new THREE.Vector3() }, uMoonI: { value: 0 },
+      uSunDir: { value: new THREE.Vector3() }, uSunI: { value: 20 }, uMoonDir: { value: new THREE.Vector3() }, uMoonI: { value: 0 }, uCityGlow: { value: new THREE.Vector3() },
       uShape: { value: noise.shape }, uDetail: { value: noise.detail },
       uShapeOff: { value: new THREE.Vector3() }, uLargeOff: { value: new THREE.Vector3() }, uDetailOff: { value: new THREE.Vector3() }, uRainOff: { value: new THREE.Vector3() },
       uCovA: { value: null }, uCovB: { value: null }, uWxA: { value: null }, uWxB: { value: null },

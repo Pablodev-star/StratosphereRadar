@@ -7,6 +7,7 @@ import { TrafficSystem } from './traffic/trafficSystem.js';
 import { AirportSystem } from './airports/airportSystem.js';
 import { UI } from './ui/ui.js';
 import { WeatherSystem } from './weather/weatherSystem.js';
+import { CitySystem } from './city/citySystem.js';
 import { DEG } from './core/geo.js';
 
 const DEFAULT_LAYERS = {
@@ -55,6 +56,7 @@ export class App {
     this.traffic = engine.add(new TrafficSystem(this));
     this.airports = engine.add(new AirportSystem(this));
     this.weather = engine.add(new WeatherSystem(this));
+    this.city = engine.add(new CitySystem(this));
     engine.add(new FrameSync(this));
     this.airports.db.ready.then(() => this.ui?.search());
     this.ui = new UI(this);

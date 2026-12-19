@@ -10,10 +10,17 @@ uniform float uMoonI;
 vec3 skyIrradiance(vec3 pa, vec3 n) {
   vec3 up = normalize(pa);
   float mu = dot(up, uSunDir);
-  float day = smoothstep(-0.18, 0.25, mu);
+  float day = smoothstep(-0.03, 0.25, mu);
   vec3 skyCol = mix(vec3(0.30, 0.38, 0.60), vec3(0.24, 0.32, 0.50), day);
   float hemi = 0.5 + 0.5 * dot(n, up);
-  return uSunI * skyCol * (0.015 + 0.30 * day * (0.25 + 0.75 * clamp(mu, 0.0, 1.0))) * hemi
+  // twilight: measured horizontal illuminance vs. solar altitude (lux, log10):
+  // 0 deg ~400 lx, -6 deg (civil) ~3 lx, -12 deg (nautical) ~0.01 lx, -18 deg and below ~0.001 lx (airglow + stars)
+  float alt = degrees(asin(clamp(mu, -1.0, 1.0)));
+  float lg = alt >= -6.0 ? mix(0.5, 2.6, clamp((alt + 6.0) / 6.0, 0.0, 1.0))
+           : alt >= -12.0 ? mix(-2.0, 0.5, (alt + 12.0) / 6.0)
+           : mix(-3.0, -2.0, clamp((alt + 18.0) / 6.0, 0.0, 1.0));
+  vec3 twilight = vec3(0.6, 0.78, 1.25) * pow(10.0, lg) / 5000.0 * (1.0 - day);
+  return (uSunI * skyCol * 0.30 * day * (0.25 + 0.75 * clamp(mu, 0.0, 1.0)) + twilight) * hemi
        + uMoonI * vec3(0.35, 0.40, 0.55) * 0.08 * max(dot(up, uMoonDir), 0.0);
 }
 vec3 directIrradiance(vec3 pa, vec3 n) {
@@ -74,6 +81,7 @@ ${SURFACE_LIGHTING}
 uniform sampler2D uMap;
 uniform float uHasMap;
 uniform sampler2D uNight;
+uniform vec4 uNightT;
 uniform float uHasNight;
 uniform float uNightLevel;
 uniform sampler2D uOverlay;
@@ -134,7 +142,7 @@ void main() {
   // night lights built from OpenStreetMap features
   if (uHasNight > 0.5) {
     float night = smoothstep(0.08, -0.12, dot(up, uSunDir));
-    vec3 nl = texture2D(uNight, vUvLocal).rgb;
+    vec3 nl = texture2D(uNight, uNightT.xy + vUvLocal * uNightT.zw).rgb;
     col += nl * nl * night * uNightLevel * 1.4;
   }
   if (uOverlayOn > 0.5) {
@@ -155,7 +163,7 @@ export function createTerrainMaterial() {
     uniforms: {
       ...terrainShared,
       uMap: { value: blank }, uHasMap: { value: 0 }, uUvT: { value: new THREE.Vector4(0, 0, 1, 1) },
-      uNight: { value: blank }, uHasNight: { value: 0 },
+      uNight: { value: blank }, uHasNight: { value: 0 }, uNightT: { value: new THREE.Vector4(0, 0, 1, 1) },
     },
   });
   m.extensions = {};

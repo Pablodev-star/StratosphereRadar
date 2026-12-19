@@ -123,7 +123,7 @@ void main() {
     float frame = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.8);
     float on = step(0.42, hash12(cell + floor(vPosW.xy * 0.01)));
     vec3 warm = mix(uWindowTint, vec3(0.85, 0.9, 1.0), step(0.85, hash12(cell + 7.1)));
-    col = mix(col, col * 0.4 + warm * uWindowLights * on * night * 0.9, frame * 0.9);
+    col = mix(col, col * 0.4 + warm * uWindowLights * on * night * 0.03, frame * 0.9);
   }
   gl_FragColor = vec4(col, alpha);
 }`;

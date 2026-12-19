@@ -63,7 +63,7 @@ export class Engine {
     this.controls.update(dt);
     this.sky.update(f.ms, this.camera);
     ecefToGeodetic(this.camera.position, f.camGeo);
-    f.moonI = 20 * 4e-5 * moonPhase(f.ms) * 12;
+    f.moonI = 20 * 4e-5 * moonPhase(f.ms) * 2; // ~8x the physical full-moon illuminance (0.25 lx): a hint of the eye's night adaptation
     terrainShared.uSunDir.value.copy(f.sunDir);
     terrainShared.uSunI.value = f.sunI;
     terrainShared.uMoonDir.value.copy(f.moonDir);

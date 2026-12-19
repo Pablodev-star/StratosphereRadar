@@ -133,13 +133,14 @@ export class AirportSystem {
       }
       if (traffic) this.updateAirportTraffic(s, traffic, f);
     }
+    if (night) this.app.city?.collectLights(cam.position, lights);
     // feed the 16 nearest point lights to the lit material (view space)
     lights.sort((a, b) => a[0] - b[0]);
     const L = localLights;
     L.uLightCount.value = Math.min(16, lights.length);
     for (let i = 0; i < L.uLightCount.value; i++) {
       L.uLightPos.value[i].copy(lights[i][1]).applyMatrix4(cam.matrixWorldInverse);
-      L.uLightCol.value[i].set(1, 0.85, 0.62).multiplyScalar(lights[i][2] > 0.5 ? 2.2e4 : 2.5e3);
+      L.uLightCol.value[i].set(1, 0.85, 0.62).multiplyScalar(lights[i][2] > 0.5 ? 2.5 : 0.22);
     }
   }
 

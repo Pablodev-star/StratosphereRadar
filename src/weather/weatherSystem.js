@@ -246,6 +246,8 @@ export class WeatherSystem {
 
   applyMetar(tgt, cu) {
     let best = null;
+    // METARs describe "now": only blend them in when the simulated time is (close to) live
+    if (Math.abs(clock.now - Date.now()) > 2 * 3600e3) { cu.uStation.value.w = 0; cu.uMetarCount.value = 0; this.metarVis = null; return; }
     for (const s of this.app.airports?.scenes.values() || []) {
       const m = s.metar?.parsed; if (!m) continue;
       const dd = haversine(tgt.lat, tgt.lon, s.ap.lat, s.ap.lon);

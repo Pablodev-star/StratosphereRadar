@@ -61,10 +61,13 @@ void main() {
   float minPx = 2.2;
   float k = px < minPx ? (px * px) / (minPx * minPx) : 1.0;
   float halo = uHalo;
-  float drawPx = max(px, minPx) * (2.5 + halo * 6.0);
+  float drawPx = max(px, minPx) * (2.2 + halo * 4.0);
   vHalo = halo;
   vCol = col * on * k;
   vUv = corner.xy;
+  // pull the sprite towards the camera so its glow is not cut by the surface it sits on
+  float radiusM = drawPx * max(dist, 0.1) / uPxScale;
+  c.xyz += toCam * min(dist * 0.5, radiusM * 1.2 + 0.5);
   vec4 clip = projectionMatrix * c;
   clip.xy += corner.xy * drawPx * uInvRes * clip.w;
   gl_Position = clip;
@@ -81,8 +84,8 @@ void main() {
   #include <logdepthbuf_fragment>
   float r2 = dot(vUv, vUv);
   if (r2 > 1.0) discard;
-  float core = exp(-r2 * 28.0);
-  float glow = exp(-r2 * 6.0) * 0.12 + exp(-r2 * 2.5) * vHalo * 0.25;
+  float core = exp(-r2 * 30.0);
+  float glow = exp(-r2 * 9.0) * 0.025 + exp(-r2 * 3.0) * vHalo * 0.06;
   gl_FragColor = vec4(vCol * (core + glow), 1.0);
 }`;
 

@@ -30,12 +30,14 @@ const L = {
 export async function overpass(query) {
   if (osmCache.has(query)) return osmCache.get(query);
   let lastErr;
-  for (const url of OVERPASS) {
+  // try mirrors in order of last success, each with a timeout (public Overpass servers can stall)
+  for (const url of [...OVERPASS]) {
     try {
-      const r = await apiFetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const r = await apiFetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
       osmCache.set(query, j);
+      if (OVERPASS[0] !== url) { OVERPASS.splice(OVERPASS.indexOf(url), 1); OVERPASS.unshift(url); }
       return j;
     } catch (e) { lastErr = e; }
   }
@@ -93,13 +95,19 @@ export class AirportScene {
     this.state = 'runways';
     // then real-world details from OSM
     try {
-      const q = `[out:json][timeout:60][bbox:${la0},${lo0},${la1},${lo1}];(nwr["aeroway"];way["building"]["building"~"terminal|hangar|transportation"];nwr["man_made"="tower"]["tower:type"="communication"];node["highway"="street_lamp"];);out geom qt;`;
+      const q = `[out:json][timeout:60][bbox:${la0},${lo0},${la1},${lo1}];(nwr["aeroway"];way["building"];nwr["man_made"="tower"]["tower:type"="communication"];node["highway"="street_lamp"];);out geom qt;`;
       const osm = await overpass(q);
       this.addOSM(osm);
       this.state = 'complete';
     } catch (e) {
-      console.warn('OSM airport', e);
-      this.state = 'runways-only';
+      console.warn('OSM airport (Overpass), using vector tiles', e);
+      try {
+        const osm = await this.sys.app.city?.aerowayFallback(this.bbox);
+        if (!osm?.elements?.length) throw new Error('no vector data');
+        this.addOSM(osm);
+        this.state = 'complete';
+        this.source = 'tiles';
+      } catch (e2) { console.warn('OSM airport fallback', e2); this.state = 'runways-only'; }
     }
     if (!this.tower && ap.type <= 1) this.addTower(null);
     this.flush();
