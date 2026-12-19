@@ -99,6 +99,7 @@ export class AirportScene {
       const osm = await overpass(q);
       this.addOSM(osm);
       this.state = 'complete';
+      this.sys.app.city?.invalidate(this.bbox);
     } catch (e) {
       console.warn('OSM airport (Overpass), using vector tiles', e);
       try {
@@ -371,6 +372,8 @@ export class AirportScene {
       const isHangar = t.aeroway === 'hangar' || t.building === 'hangar';
       if (!(isTerm || isHangar || t.building || t.aeroway === 'gate')) continue;
       if (!t.building && !isTerm && !isHangar) continue;
+      // generic buildings belong to the city layer unless they stand next to an apron
+      if (!isTerm && !isHangar && !t.aeroway && !this.nearApron(ring, 80)) continue;
       const levels = parseFloat(t['building:levels']);
       const height = parseFloat(t.height) || (levels ? levels * 4.5 : isTerm ? 22 : isHangar ? 20 : 9);
       const top = extrude(this.bldg, ring, zf, height, isTerm ? C.terminalWall : isHangar ? C.hangarWall : C.building, isTerm ? C.terminalRoof : isHangar ? C.hangarRoof : C.buildingRoof, isTerm ? 1 : isHangar ? 0 : 1, isTerm ? 5 : 3.5);
@@ -387,6 +390,23 @@ export class AirportScene {
     this.buildFloodMasts();
     this.inferJetways();
     this.buildJetways();
+  }
+
+  nearApron(ring, dist) {
+    if (!this.aprons) return false;
+    const c = ring.reduce((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0]);
+    let r = 0; for (const p of ring) r = Math.max(r, Math.hypot(p[0] - c[0], p[1] - c[1]));
+    const d = dist + r * 0.5;
+    return this.aprons.some(ap => {
+      let inside = false;
+      for (let i = 0, j = ap.length - 1; i < ap.length; j = i++) {
+        const a = ap[i], b = ap[j];
+        if (((a[1] > c[1]) !== (b[1] > c[1])) && c[0] < (b[0] - a[0]) * (c[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+        const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / l)) : 0;
+        if (Math.hypot(c[0] - a[0] - dx * t, c[1] - a[1] - dy * t) < d) return true;
+      }
+      return inside;
+    });
   }
 
   nearestTaxi(p) {

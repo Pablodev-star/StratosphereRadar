@@ -187,7 +187,7 @@ function pack(B) {
 const FACADES = [[0.62, 0.58, 0.52], [0.72, 0.7, 0.66], [0.55, 0.5, 0.45], [0.5, 0.36, 0.28], [0.66, 0.62, 0.55], [0.45, 0.47, 0.5], [0.78, 0.76, 0.72], [0.58, 0.46, 0.36]];
 const ROOFS = [[0.32, 0.3, 0.29], [0.42, 0.2, 0.14], [0.36, 0.36, 0.37], [0.25, 0.25, 0.26], [0.5, 0.48, 0.45]];
 
-async function city({ x, y, trees, lamps: wantLamps }) {
+async function city({ x, y, trees, lamps: wantLamps, skipBoxes }) {
   const z = 14;
   const [vt, dem] = await Promise.all([loadVT(z, x, y), loadDEM(z, x, y)]);
   if (!vt) return { empty: true };
@@ -209,27 +209,20 @@ async function city({ x, y, trees, lamps: wantLamps }) {
     const e = (lo - lon0) * DEG * R * cosl, n = (la - lat0) * DEG * R;
     return [e, n, -(e * e + n * n) / (2 * R)];
   };
-  const out = { lat0, lon0, h0, buildings: null, roads: null, marks: null, lamps: [], trees: [], drive: [], aeroway: [] };
+  const out = { lat0, lon0, h0, buildings: null, roads: null, marks: null, lamps: [], trees: [], drive: [] };
   const B = geomBuf(), RD = geomBuf(), MK = geomBuf();
-  // aerodrome polygons: their buildings belong to the airport scene
-  const aerodromes = [];
+  // apron polygons: buildings next to them are airport buildings (terminals, piers, hangars)
+  const aprons = [];
   const aw = vt.layers.aeroway;
   const lc = vt.layers.landcover, lu = vt.layers.landuse;
-  if (lu) for (let i = 0; i < lu.length; i++) { const f = lu.feature(i); if (f.properties.class === 'aerodrome' || f.properties.class === 'airport') aerodromes.push(...classifyRings(f.loadGeometry()).map(p => p[0])); }
-  if (aw) {
-    const ext = aw.extent;
-    for (let i = 0; i < aw.length; i++) {
-      const f = aw.feature(i), p = f.properties;
-      const geo = f.loadGeometry().map(r => r.map(q => toLL(q.x / ext, q.y / ext)));
-      if (p.class === 'aerodrome' && f.type === 3) aerodromes.push(...classifyRings(f.loadGeometry()).map(p => p[0]));
-      out.aeroway.push({ cls: p.class, ref: p.ref || '', type: f.type, geo });
-    }
-  }
-  const inAerodrome = (px, py) => aerodromes.some(r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { if (((r[i].y > py) !== (r[j].y > py)) && px < (r[j].x - r[i].x) * (py - r[i].y) / (r[j].y - r[i].y) + r[i].x) c = !c; } return c; });
+  if (aw) for (let i = 0; i < aw.length; i++) { const f = aw.feature(i); if (f.type === 3 && f.properties.class === 'apron') aprons.push(...classifyRings(f.loadGeometry()).map(p => p[0])); }
+  const skip = (skipBoxes || []);
+  const mpu0 = 40075016 * Math.cos(lat0 * DEG) / 2 ** z / 4096;
+  const nearApron = (px, py, dist) => aprons.some(r => pip(r, px, py) || r.some((q, k) => { const o = r[(k + 1) % r.length]; return segDist(px, py, q.x, q.y, o.x, o.y) < dist; }));
+  const BT = geomBuf();
 
   // ---------------- buildings
   const bl = vt.layers.building;
-  out.buildingPolys = [];
   if (bl) {
     const ext = bl.extent;
     for (let i = 0; i < bl.length; i++) {
@@ -240,13 +233,16 @@ async function city({ x, y, trees, lamps: wantLamps }) {
         const outer = poly[0];
         let cx = 0, cy = 0; for (const q of outer) { cx += q.x; cy += q.y; } cx /= outer.length; cy /= outer.length;
         if (cx < 0 || cy < 0 || cx >= ext || cy >= ext) continue;
-        const inAp = aerodromes.length && inAerodrome(cx, cy);
+        const mpu = mpu0 * 4096 / ext;
+        const airport = aprons.length && nearApron(cx, cy, (80 + Math.sqrt(Math.abs(ringArea(outer)) / 2) * mpu * 0.5) / mpu);
+        if (airport && skip.length) { const [la, lo] = toLL(cx / ext, cy / ext); if (skip.some(b => la > b[0] && la < b[2] && lo > b[1] && lo < b[3])) continue; }
+        const terminal = airport && Math.abs(ringArea(outer)) / 2 * mpu * mpu > 2500;
+        const Bt = terminal ? BT : B;
         const hgt = p.render_height || 8 + hash(i) * 5, minH = p.render_min_height || 0;
         const rings = poly.map(r => r.map(q => enu(q.x / ext, q.y / ext)));
         let base = Infinity; for (const q of outer) base = Math.min(base, H(q.x / ext, q.y / ext));
-        if (inAp) { out.buildingPolys.push({ ll: outer.map(q => toLL(q.x / ext, q.y / ext)), h: hgt }); continue; }
-        const facade = parseColour(p.colour) || FACADES[Math.floor(hash(i * 7.3) * FACADES.length)];
-        const roof = ROOFS[Math.floor(hash(i * 3.1) * ROOFS.length)];
+        const facade = terminal ? [0.34, 0.42, 0.5] : parseColour(p.colour) || FACADES[Math.floor(hash(i * 7.3) * FACADES.length)];
+        const roof = terminal ? [0.62, 0.63, 0.64] : ROOFS[Math.floor(hash(i * 3.1) * ROOFS.length)];
         const shade = 0.85 + hash(i * 1.7) * 0.3;
         const fc = facade.map(v => v * shade);
         const z0 = base + minH, z1 = base + hgt;
@@ -261,8 +257,8 @@ async function city({ x, y, trees, lamps: wantLamps }) {
             const A0 = [a[0], a[1], a[2] + z0 - (minH ? 0 : 1)], B0 = [b[0], b[1], b[2] + z0 - (minH ? 0 : 1)], A1 = [a[0], a[1], a[2] + z1], B1 = [b[0], b[1], b[2] + z1];
             const u0 = u / 3.4, u1 = (u + L) / 3.4, v0 = minH / floorH, v1 = hgt / floorH;
             const w = hgt >= 5 ? 1 : 0;
-            tri(B, A0, B1, B0, fc, n, [u0, v0, u1, v1, u1, v0], w);
-            tri(B, A0, A1, B1, fc, n, [u0, v0, u0, v1, u1, v1], w);
+            tri(Bt, A0, B1, B0, fc, n, [u0, v0, u1, v1, u1, v0], w);
+            tri(Bt, A0, A1, B1, fc, n, [u0, v0, u0, v1, u1, v1], w);
             u += L;
           }
         }
@@ -273,8 +269,8 @@ async function city({ x, y, trees, lamps: wantLamps }) {
         for (let k = 0; k < idx.length; k += 3) {
           const P = j => [flat[idx[j] * 2], flat[idx[j] * 2 + 1], zr(idx[j])];
           const a = P(k), b = P(k + 1), c = P(k + 2);
-          if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0) tri(B, a, b, c, roof, [0, 0, 1]);
-          else tri(B, a, c, b, roof, [0, 0, 1]);
+          if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0) tri(Bt, a, b, c, roof, [0, 0, 1]);
+          else tri(Bt, a, c, b, roof, [0, 0, 1]);
         }
       }
     }
@@ -359,10 +355,11 @@ async function city({ x, y, trees, lamps: wantLamps }) {
       }
     }
   }
-  out.buildings = pack(B); out.roads = pack(RD); out.marks = pack(MK);
+  out.buildings = pack(B); out.terminals = pack(BT); out.roads = pack(RD); out.marks = pack(MK);
   out.lamps = new Float32Array(out.lamps); out.trees = new Float32Array(out.trees);
   return out;
 }
+function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0; return Math.hypot(px - ax - dx * t, py - ay - dy * t); }
 function pip(r, x, y) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (((r[i].y > y) !== (r[j].y > y)) && x < (r[j].x - r[i].x) * (y - r[i].y) / (r[j].y - r[i].y) + r[i].x) c = !c; return c; }
 function offsetLine(pts, d) {
   return pts.map((p, k) => {
@@ -415,21 +412,6 @@ async function aero({ x, y }) {
   }
   const lu = vt.layers.landuse;
   if (lu) for (let i = 0; i < lu.length; i++) { const f = lu.feature(i); if (f.properties.class === 'aerodrome' || f.properties.class === 'airport') aerodromes.push(...classifyRings(f.loadGeometry()).map(p => p[0])); }
-  const bl = vt.layers.building;
-  if (bl && aerodromes.length) {
-    const ext = bl.extent, mpu = 40075016 * Math.cos(tile2lat(y + 0.5, z) * DEG) / 2 ** z / ext;
-    for (let i = 0; i < bl.length; i++) {
-      const f = bl.feature(i), p = f.properties;
-      for (const poly of classifyRings(f.loadGeometry())) {
-        const r = poly[0]; let cx = 0, cy = 0; for (const q of r) { cx += q.x; cy += q.y; } cx /= r.length; cy /= r.length;
-        if (!aerodromes.some(a => pip(a, cx, cy))) continue;
-        const area = Math.abs(ringArea(r)) / 2 * mpu * mpu, h = p.render_height || 8;
-        const kind = area > 6000 && h >= 11 ? 'terminal' : area > 2500 ? 'hangar' : 'yes';
-        const g = r.map(q => ll(q, ext)); g.push(g[0]);
-        elements.push({ type: 'way', tags: { building: kind, height: String(h) }, geometry: g });
-      }
-    }
-  }
   return { elements };
 }
 
@@ -438,7 +420,7 @@ self.onmessage = async ({ data }) => {
     const res = data.kind === 'night' ? await night(data) : data.kind === 'aero' ? await aero(data) : await city(data);
     const tr = [];
     if (res.bitmap) tr.push(res.bitmap);
-    for (const k of ['buildings', 'roads', 'marks']) if (res[k]) for (const a of Object.values(res[k])) tr.push(a.buffer);
+    for (const k of ['buildings', 'terminals', 'roads', 'marks']) if (res[k]) for (const a of Object.values(res[k])) tr.push(a.buffer);
     if (res.lamps) tr.push(res.lamps.buffer); if (res.trees) tr.push(res.trees.buffer);
     self.postMessage({ id: data.id, ok: true, ...res }, tr);
   } catch (e) { self.postMessage({ id: data.id, ok: false, error: String(e.message || e) }); }

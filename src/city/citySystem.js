@@ -231,6 +231,8 @@ export class CitySystem {
     });
     this.group = new THREE.Group(); this.group.name = 'city'; engine.scene.add(this.group);
     this.matBuilding = litMaterial({ vertexColors: true, rough: 0.8, windows: 1, side: THREE.DoubleSide });
+    // airport terminals / piers: glass curtain walls with cool interior light
+    this.matTerminal = litMaterial({ vertexColors: true, rough: 0.25, metal: 0.35, windows: 1.4, windowColor: [0.62, 0.78, 1.0], side: THREE.DoubleSide });
     this.matRoad = litMaterial({ vertexColors: true, rough: 0.92, bias: 0.0028, nightEmissive: 0xffa24a, nightIntensity: 2.5e-3 });
     this.matMark = litMaterial({ vertexColors: true, rough: 0.6, bias: 0.0034, nightEmissive: 0xffa24a, nightIntensity: 3.5e-3 });
     this.matTree = litMaterial({ vertexColors: true, rough: 0.95 });
@@ -252,6 +254,7 @@ export class CitySystem {
   }
   applyVisibility(c) {
     if (c.buildings) c.buildings.visible = this.on.buildings;
+    if (c.terminals) c.terminals.visible = this.on.buildings;
     if (c.trees) for (const m of c.trees) m.visible = this.on.trees;
     if (c.traffic) { for (const m of c.traffic.meshes) m.visible = this.on.cars; c.traffic.lights.mesh.visible = this.on.cars; }
   }
@@ -350,7 +353,7 @@ export class CitySystem {
         if (!c && this.cityInFlight < 2) {
           c = { key, x, y, state: 'loading', d };
           this.tiles.set(key, c); this.cityInFlight++;
-          this.post({ kind: 'city', x, y, trees: true, lamps: true }).then(r => { this.cityInFlight--; this.onCity(c, r); });
+          this.post({ kind: 'city', x, y, trees: true, lamps: true, skipBoxes: this.airportBoxes() }).then(r => { this.cityInFlight--; this.onCity(c, r); });
         }
         if (c) { c.d = d; c.lastUsed = f.time; }
       }
@@ -366,6 +369,19 @@ export class CitySystem {
       if (c.state !== 'ready') continue;
       if (c.lamps) c.lamps.material.uniforms.uGlobalOn.value = night ? 1 : 0;
       if (c.traffic && this.on.cars) c.traffic.update(Math.min(f.dt, 0.1) * (clock.isLive ? 1 : Math.min(4, Math.max(0, clock.rate || 1))), night, c.d < 4500, engine.globe);
+    }
+  }
+  // airports built from Overpass draw their own terminals: the city leaves those out
+  airportBoxes() {
+    const out = [];
+    for (const s of this.app.airports?.scenes.values() || []) if (s.state === 'complete' && s.source !== 'tiles' && s.bbox) out.push(s.bbox);
+    return out;
+  }
+  invalidate(bbox) {
+    const [la0, lo0, la1, lo1] = bbox, z = CITY_Z;
+    for (const [k, c] of this.tiles) {
+      const n = tileToLat(c.y, z), s = tileToLat(c.y + 1, z), w = tileToLon(c.x, z), e = tileToLon(c.x + 1, z);
+      if (s < la1 && n > la0 && w < lo1 && e > lo0 && c.state !== 'loading') { this.disposeTile(c); this.tiles.delete(k); }
     }
   }
   onCity(c, d) {
@@ -388,6 +404,7 @@ export class CitySystem {
     c.roads = mesh(d.roads, this.matRoad);
     c.marks = mesh(d.marks, this.matMark);
     c.buildings = mesh(d.buildings, this.matBuilding);
+    c.terminals = mesh(d.terminals, this.matTerminal);
     // street lamps: warm sodium on most streets, cooler LED on main roads
     if (d.lamps.length) {
       const L = new LightField(d.lamps.length / 4 + 1);
@@ -402,8 +419,8 @@ export class CitySystem {
     // trees: winter-bare deciduous trees in the northern mid-latitudes in Dec-Feb (and Jun-Aug in the south)
     if (d.trees.length) {
       const month = new Date(clock.now).getUTCMonth();
-      const winter = (d.lat0 > 28 && (month === 11 || month <= 1)) || (d.lat0 < -28 && month >= 5 && month <= 7);
-      const autumn = (d.lat0 > 28 && (month === 9 || month === 10)) || (d.lat0 < -28 && (month === 3 || month === 4));
+      const winter = (d.lat0 > 42 && (month === 11 || month <= 1)) || (d.lat0 < -28 && month >= 5 && month <= 7);
+      const autumn = (d.lat0 > 40 && (month === 9 || month === 10)) || (d.lat0 < -28 && (month === 3 || month === 4));
       const counts = [0, 0];
       for (let i = 0; i < d.trees.length; i += 5) counts[d.trees[i + 4]]++;
       c.trees = this.treeGeo.map((geo, k) => { const im = new THREE.InstancedMesh(geo, this.matTree, Math.max(1, counts[k])); im.count = 0; g.add(im); return im; });
@@ -427,14 +444,13 @@ export class CitySystem {
       const tr = new Traffic(c, d.drive, isLeftTraffic(d.lat0, d.lon0), this.carTypes, this.matCar, this.engine.mobile ? 90 : 220);
       if (tr.cars.length) { for (const im of tr.meshes) g.add(im); g.add(tr.lights.mesh); c.traffic = tr; }
     }
-    c.aeroway = d.aeroway; c.buildingPolys = d.buildingPolys;
     c.group = g; this.group.add(g); c.state = 'ready';
     this.applyVisibility(c);
   }
   disposeTile(c) {
     if (!c.group) return;
     this.group.remove(c.group);
-    for (const o of [c.roads, c.marks, c.buildings]) o?.geometry.dispose();
+    for (const o of [c.roads, c.marks, c.buildings, c.terminals]) o?.geometry.dispose();
     if (c.lamps) { c.lamps.geometry.dispose(); c.lamps.material.dispose(); }
     if (c.trees) for (const im of c.trees) im.dispose();
     c.traffic?.dispose();
