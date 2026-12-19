@@ -1,0 +1,24 @@
+{
+  "name": "stratosphere-radar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stratosphere Radar — real-time 3D flight radar on a 1:1 Earth with live weather, aurora and OSM-built airports and cities.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "data": "node scripts/build-airports.mjs",
+    "desktop": "npm run build && cd desktop && npm install && npm start"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "earcut": "^3.2.5",
+    "pbf": "^5.2.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}
