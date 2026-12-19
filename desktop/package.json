@@ -1,0 +1,26 @@
+{
+  "name": "stratosphere-radar-desktop",
+  "productName": "Stratosphere Radar",
+  "version": "0.1.0",
+  "description": "Stratosphere Radar for desktop (Windows, macOS, Linux) with a built-in data relay.",
+  "main": "main.mjs",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "prepare-app": "node prepare.mjs",
+    "start": "node prepare.mjs && electron .",
+    "dist": "node prepare.mjs && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "io.github.pablodevstar.stratosphereradar",
+    "productName": "Stratosphere Radar",
+    "files": ["main.mjs", "server.mjs", "relay-core.mjs", "app/**/*", "icon.png"],
+    "win": { "target": ["nsis", "portable"], "icon": "icon.png" },
+    "mac": { "target": ["dmg"], "category": "public.app-category.travel", "icon": "icon.png" },
+    "linux": { "target": ["AppImage", "deb"], "category": "Utility", "icon": "icon.png" }
+  }
+}
