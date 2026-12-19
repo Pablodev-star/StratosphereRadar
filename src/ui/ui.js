@@ -56,16 +56,16 @@ export class UI {
       ['buildings', 'building', 'Edificios OSM', 'Ciudades 3D reales'],
       ['nightlights', 'sun', 'Luces nocturnas OSM', 'Calles, ventanas y farolas reales'],
       ['cars', 'car', 'Tráfico rodado', 'Coches simulados en calles OSM'],
-      ['trees', 'tree', 'Árboles y farolas', 'Vegetación y mobiliario OSM'],
+      ['trees', 'tree', 'Árboles', 'Bosques y parques OSM, según la estación'],
       ['stars', 'sun', 'Cielo real', 'Estrellas Hipparcos y Vía Láctea'],
       ['labels', 'plane', 'Etiquetas', 'Indicativos sobre los aviones'],
     ]);
     this.pops.weather = this.pop('weather', 'Meteorología', [
-      ['clouds', 'cloud', 'Nubes volumétricas', 'Modelo real (Open-Meteo) en 3D'],
+      ['clouds', 'cloud', 'Nubes volumétricas', 'NOAA GFS + METAR, advectadas por el viento'],
       ['rain', 'rain', 'Lluvia volumétrica', 'Desde las nubes que precipitan'],
       ['lightning', 'bolt', 'Tormentas y rayos', 'Donde hay convección real'],
       ['aurora', 'aurora', 'Auroras', 'NOAA SWPC OVATION en tiempo real'],
-      ['precip', 'rain', 'Capa de precipitación', 'Radar RainViewer + modelo'],
+      ['precip', 'rain', 'Capa de precipitación', 'Intensidad real del modelo GFS'],
       ['temperature', 'temp', 'Capa de temperatura', 'Temperatura real a 2 m'],
       ['wind', 'wind', 'Corrientes de viento', 'Partículas con viento real'],
     ]);
@@ -104,6 +104,10 @@ export class UI {
     el.append(seg([[1, '1×'], [1.5, '1,5×'], [2, '2×']], () => this.engine.globe.exaggeration, v => { this.engine.globe.exaggeration = v; for (const t of [...this.engine.globe.tiles.values()]) if (t.z > 1) this.engine.globe.disposeTile(t); }));
     el.append(h('h3', {}, 'Unidades'));
     el.append(seg([['ft', 'ft / kt'], ['m', 'm / km/h']], () => this.app.units, v => { this.app.units = v; localStorage.setItem('sr.units', v); }));
+    el.append(h('h3', {}, 'Relay de datos'));
+    const relay = h('input', { type: 'url', class: 'textin', placeholder: 'https://tu-relay.workers.dev/relay', value: localStorage.getItem('sr.relay') || '',
+      onChange: e => { const v = e.target.value.trim(); if (v) localStorage.setItem('sr.relay', v); else localStorage.removeItem('sr.relay'); this.toast(v ? 'Relay guardado' : 'Relay eliminado'); } });
+    el.append(relay, h('p', { class: 'note' }, 'Algunas fuentes (adsb.lol) no permiten CORS desde el navegador. La versión de escritorio y el servidor local incluyen relay; en GitHub Pages puedes desplegar el Worker de Cloudflare de /relay.'));
     el.append(h('p', { class: 'note' }, 'Sin anuncios, sin cuentas. Todo se renderiza en tu dispositivo con datos abiertos en tiempo real.'));
     return el;
   }
@@ -171,7 +175,7 @@ export class UI {
   }
 
   closePanel() {
-    this.panel.classList.remove('on');
+    this.panel.classList.remove('on'); document.body.classList.remove('sheet-open');
     this.app.traffic.select(null); this.app.airports.selected = null;
     this.current = null; this.viewbar.classList.remove('on');
   }
@@ -203,7 +207,7 @@ export class UI {
       h('button', { class: 'act', onClick: () => this.wing(a) }, icon('cam', 20), 'Ala'),
       h('button', { class: 'act', onClick: () => this.chase(a) }, icon('eye', 20), 'Exterior'));
     this.panel.append(h('div', { class: 'grip' }), head, h('div', { class: 'body' }, photo, credit, acts, this.acBody));
-    this.panel.classList.add('on');
+    this.panel.classList.add('on'); document.body.classList.add('sheet-open');
     this.renderAircraft();
   }
   renderAircraft() {
@@ -255,7 +259,7 @@ export class UI {
       h('div', { class: 'pills' }, h('span', { class: 'chip acc' }, TYPE_NAMES[ap.type]), h('span', { class: 'chip' }, db.countries[ap.country] || ap.country), this.metarChip = h('span', { class: 'chip' }, 'METAR…'))),
       h('button', { class: 'close', onClick: () => this.closePanel() }, icon('close', 18)));
     this.panel.append(h('div', { class: 'grip' }), head, tabsEl, body);
-    this.panel.classList.add('on');
+    this.panel.classList.add('on'); document.body.classList.add('sheet-open');
     db.metar(ap.icao).then(m => { this.current.metar = m; const fc = m.parsed?.flightCat; this.metarChip.textContent = fc || 'Sin METAR'; this.metarChip.className = 'chip ' + ({ VFR: 'good', MVFR: 'acc', IFR: 'warn', LIFR: 'bad' }[fc] || ''); this.renderAirport(true); });
     airportPhotos(ap, details).then(p => { this.current.photos = p; if (this.current.tab === 'photos' || this.current.tab === 'info') this.renderAirport(true); });
     this.renderAirport(true);
@@ -465,6 +469,17 @@ export class UI {
     window.addEventListener('pointermove', e => { if (y0 == null) return; cur = Math.max(-window.innerHeight * 0.3, e.clientY - y0); this.panel.style.setProperty('--sheet', cur + 'px'); });
     window.addEventListener('pointerup', () => { if (y0 == null) return; y0 = null; this.panel.style.transition = ''; if (cur > 140) this.closePanel(); this.panel.style.setProperty('--sheet', (cur < -80 ? -window.innerHeight * 0.3 : 0) + 'px'); cur = 0; });
   }
+  renderLegend(lg) {
+    if (!this.legendEl) { this.legendEl = h('div', { class: 'legend glass' }); this.root.append(this.legendEl); }
+    if (lg === this._legend) return;
+    this._legend = lg;
+    this.legendEl.style.display = lg ? '' : 'none';
+    if (!lg) return;
+    const grad = lg.stops.map(([, c], i) => `${c} ${(i / (lg.stops.length - 1) * 100).toFixed(0)}%`).join(',');
+    this.legendEl.innerHTML = '';
+    this.legendEl.append(h('div', { class: 'lt' }, lg.title), h('div', { class: 'lb', style: { background: `linear-gradient(90deg,${grad})` } }),
+      h('div', { class: 'll' }, ...lg.stops.map(([v]) => h('span', {}, String(v)))));
+  }
   tick() {
     const now = clock.now, d = new Date(now);
     const live = clock.isLive;
@@ -480,6 +495,10 @@ export class UI {
       h('span', {}, h('b', {}, fmt(tr.store.size)), ' aviones'),
       h('span', {}, st.source !== '—' ? `${st.source} · hace ${fmt(age, 0)} s` : (st.error ? 'sin datos ADS-B' : 'conectando…')),
       h('span', {}, fmt(this.engine.fps, 0) + ' fps'));
+    const wx = this.app.weather;
+    if (wx?.kp != null && this.layers.get('aurora')) this.statusEl.append(h('span', { title: 'Índice geomagnético planetario (NOAA SWPC)' }, 'Kp ' + wx.kp.toFixed(1)));
+    if (wx?.data?.cycle) this.statusEl.append(h('span', { title: 'Ciclo del modelo NOAA GFS' }, 'GFS ' + new Date(wx.data.cycle).toISOString().slice(11, 13) + 'Z'));
+    this.renderLegend(wx?.legend);
     if (this.current?.kind === 'ac') this.renderAircraft();
     if (this.current?.kind === 'ap' && (this._apTick = (this._apTick || 0) + 1) % 4 === 0) this.renderAirport();
   }

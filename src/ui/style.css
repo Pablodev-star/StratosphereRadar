@@ -185,3 +185,20 @@ table.t th { color: var(--mut); font-weight: 600; font-size: 11px; text-transfor
 }
 .cyclone { position: absolute; left: 0; top: 0; padding: 5px 9px; border-radius: 9px; background: rgba(40,8,30,.72); border: 1px solid rgba(255,120,190,.35); font-size: 12px; white-space: nowrap; backdrop-filter: blur(6px); display: flex; flex-direction: column; pointer-events: none; }
 .cyclone span { color: #f2c6dc; font-size: 11px; }
+
+/* weather legend */
+.legend { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; padding: 10px 14px 8px; border-radius: 14px; min-width: 280px; z-index: 6; pointer-events: none; }
+.legend .lt { font-size: 12px; color: var(--mut); margin-bottom: 6px; }
+.legend .lb { height: 8px; border-radius: 4px; }
+.legend .ll { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .legend { bottom: auto; top: 70px; min-width: 240px; } }
+.textin { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(255,255,255,.12); background: rgba(0,0,0,.25); color: inherit; font: inherit; font-size: 13px; outline: none; }
+.textin:focus { border-color: var(--acc); }
+
+/* mobile bottom sheet: opaque enough to read over the busy 3D view; floating controls step aside */
+@media (max-width: 720px) {
+  .panel { background: rgba(9, 13, 21, .94); }
+  body.sheet-open .toolbar, body.sheet-open .status, body.sheet-open .attrib, body.sheet-open .legend { opacity: 0; pointer-events: none; }
+  body.sheet-open .labels { opacity: .35; }
+  .toolbar, .status, .attrib, .legend, .labels { transition: opacity .25s; }
+}

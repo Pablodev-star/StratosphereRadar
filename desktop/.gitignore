@@ -1,0 +1,5 @@
+node_modules/
+app/
+dist/
+relay-core.mjs
+icon.png
