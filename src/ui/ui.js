@@ -498,11 +498,13 @@ export class UI {
       h('span', { class: 'l' }, d.toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })));
     if (this.dtInput && document.activeElement !== this.dtInput) { const z = new Date(now - d.getTimezoneOffset() * 60000); this.dtInput.value = z.toISOString().slice(0, 16); }
     const tr = this.app.traffic, st = tr.feed.status;
+    if (st.noRelay && st.error && !st.last && !this._relayHint) { this._relayHint = true; this.toast('Sin datos de aviones: esta web necesita un relay de datos (Ajustes → Relay). ' + st.error, 9000); }
     const age = st.last ? (Date.now() - st.last) / 1000 : null;
     this.statusEl.innerHTML = '';
     this.statusEl.append(h('span', { class: 'dot' + (age != null && age < 20 ? '' : ' warn') }),
       h('span', {}, h('b', {}, fmt(tr.store.size)), ' aviones'),
-      h('span', {}, st.source !== '—' ? `${st.source} · hace ${fmt(age, 0)} s` : (st.error ? 'sin datos ADS-B' : 'conectando…')),
+      h('span', { title: st.noRelay ? 'Sin relay de datos: solo OpenSky (créditos diarios limitados). Configura un relay en Ajustes para datos cada pocos segundos.' : st.error || '' },
+        st.source !== '—' ? `${st.source === 'opensky-network.org' && st.noRelay ? 'OpenSky (sin relay)' : st.source} · hace ${fmt(age, 0)} s` : (st.error ? 'sin datos ADS-B' + (st.noRelay ? ' · configura un relay' : '') : 'conectando…')),
       h('span', {}, fmt(this.engine.fps, 0) + ' fps'));
     const wx = this.app.weather;
     if (wx?.kp != null && this.layers.get('aurora')) this.statusEl.append(h('span', { title: 'Índice geomagnético planetario (NOAA SWPC)' }, 'Kp ' + wx.kp.toFixed(1)));

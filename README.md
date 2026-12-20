@@ -78,12 +78,18 @@ El workflow `desktop.yml` genera los instaladores de las tres plataformas al pub
 
 ### GitHub Pages y el relay de datos
 
-`pages.yml` publica `dist/` en GitHub Pages en cada push a `main`. Algunas fuentes (adsb.lol) no envían cabeceras CORS. La app de escritorio y `npm run dev`/`preview` las sirven a través de un relay local. En GitHub Pages:
+`pages.yml` publica `dist/` en GitHub Pages en cada push a `main`. Las fuentes ADS-B abiertas (adsb.lol, adsb.fi) no envían cabeceras CORS, así que un navegador no puede llamarlas directamente: **la web publicada necesita un relay de datos para mostrar aviones**. La app de escritorio y `npm run dev`/`preview` ya llevan uno integrado.
 
-1. Despliega `relay/cloudflare-worker.js` como Worker de Cloudflare (plan gratuito).
-2. Pega su URL (`https://<tu-worker>.workers.dev/relay`) en **Ajustes → Relay de datos**.
+Relay automático (recomendado, una sola vez, gratis):
 
-Sin relay, la web usa las fuentes que sí permiten CORS (adsb.fi, OpenSky y NOAA). El relay solo reenvía peticiones a una lista cerrada de servidores.
+1. Crea una cuenta en Cloudflare y abre **Workers & Pages** una vez (así se crea tu subdominio `*.workers.dev`).
+2. Crea un API token con la plantilla **Edit Cloudflare Workers** y copia tu **Account ID**.
+3. En GitHub: **Settings → Secrets and variables → Actions** añade los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`.
+4. Relanza el workflow **Deploy web app to GitHub Pages** (pestaña Actions → Run workflow). Despliega `relay/cloudflare-worker.js` y deja su URL integrada en la web.
+
+Alternativas: define la variable de repositorio `RELAY_URL` con la URL de un relay ya desplegado, o pégala en **Ajustes → Relay de datos** dentro de la app (solo para ese navegador).
+
+Sin relay, la web intenta OpenSky directamente (créditos diarios limitados) y avisa en la barra de estado. El relay solo reenvía peticiones a una lista cerrada de servidores.
 
 ## Fuentes de datos y atribuciones
 
