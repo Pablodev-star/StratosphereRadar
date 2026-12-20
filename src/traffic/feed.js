@@ -1,8 +1,9 @@
 // Live ADS-B providers with automatic fallback and request budgeting.
 //  - adsb.lol (open data, ODbL): regional queries (<=250 NM), includes type & registration.
-//  - OpenSky Network (anonymous REST): global snapshot, limited daily credits, used for zoomed-out views.
+//  - OpenSky Network (anonymous REST): global snapshot, limited daily credits, used for zoomed-out views,
+//    and the regional source when there is no relay (it is the only open feed that browsers may call directly).
 import { NM, KT, FT } from '../core/geo.js';
-import { apiFetch } from '../core/net.js';
+import { apiFetch, hasRelay } from '../core/net.js';
 
 const now = () => Date.now();
 
@@ -57,7 +58,7 @@ export class TrafficFeed {
     if (document.hidden) return;
     const t = now();
     if (this.region && !this.busyR && (force || t - this.lastRegional > this.regionalInterval * (1 + this.failR))) this.fetchRegional();
-    if (this.globalWanted && !this.busyG && (force || t - this.lastGlobal > this.globalInterval) && this.openskyRemaining > 8) this.fetchGlobal();
+    if (this.globalWanted && !this.busyG && (force || t - this.lastGlobal > (hasRelay() ? this.globalInterval : Math.max(this.globalInterval, 600000))) && this.openskyRemaining > 8) this.fetchGlobal();
   }
   // Adapt the polling interval to the provider's published budget (x-ratelimit-* headers) so the
   // daily quota is never exhausted; dead reckoning fills the gaps between updates.
@@ -68,8 +69,43 @@ export class TrafficFeed {
     }
     if (r.status === 429) this.regionalInterval = Math.min(300000, Math.max(30000, (+r.headers.get('retry-after') || 60) * 1000));
   }
+  // No relay (e.g. the GitHub Pages build without RELAY_URL): OpenSky bounding-box query, paced to the
+  // anonymous daily credit budget (1 credit per small box); dead reckoning bridges the gaps.
+  async fetchRegionalOpenSky() {
+    const { lat, lon, radiusNm } = this.region;
+    const dLat = Math.min(4.5, radiusNm * NM / 111000), dLon = Math.min(5.5, dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+    // keep the box inside valid ranges (poles, antimeridian); one box per request keeps it at 1 credit
+    const cl = (v, a) => Math.max(-a, Math.min(a, v)).toFixed(3);
+    const url = `https://opensky-network.org/api/states/all?lamin=${cl(lat - dLat, 90)}&lomin=${cl(lon - dLon, 180)}&lamax=${cl(lat + dLat, 90)}&lomax=${cl(lon + dLon, 180)}`;
+    const r = await apiFetch(url, { cache: 'no-store' });
+    const rem = r.headers.get('X-Rate-Limit-Remaining');
+    if (rem != null) this.openskyRemaining = +rem;
+    if (r.status === 429) {
+      const wait = +r.headers.get('X-Rate-Limit-Retry-After-Seconds') || 1800;
+      this.regionalInterval = Math.min(6 * 3600e3, wait * 1000);
+      throw new Error('OpenSky: límite diario agotado');
+    }
+    if (!r.ok) throw new Error('OpenSky HTTP ' + r.status);
+    // spread what is left of today's credits over the rest of the UTC day
+    const d = new Date(), toMidnight = 86400e3 - (d.getTime() % 86400e3);
+    this.regionalInterval = rem != null ? Math.max(12000, toMidnight / Math.max(1, +rem - 10)) : 90000;
+    const j = await r.json();
+    const t = (j.time ?? now() / 1000) * 1000;
+    const list = (j.states || []).map(s => fromOpenSky(s, t)).filter(Boolean);
+    this.failR = 0;
+    this.status = { source: 'opensky-network.org', last: now(), count: list.length, error: '', noRelay: true };
+    this.onData(list, 'regional', { lat, lon, radiusNm });
+  }
   async fetchRegional() {
     this.busyR = true; this.lastRegional = now();
+    const relay = hasRelay();
+    if (relay && this._openskyMode) { this.regionalInterval = this.baseInterval; this.failR = 0; } // back on a relay: drop OpenSky pacing
+    this._openskyMode = !relay;
+    if (!relay) {
+      try { await this.fetchRegionalOpenSky(); }
+      catch (e) { this.status.error = String(e.message || e); this.status.noRelay = true; this.failR = Math.min(6, this.failR + 1); }
+      this.busyR = false; return;
+    }
     const { lat, lon, radiusNm } = this.region;
     const urls = [
       `https://api.adsb.lol/v2/point/${lat.toFixed(3)}/${lon.toFixed(3)}/${Math.round(radiusNm)}`,

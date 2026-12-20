@@ -20,7 +20,26 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Data relay: browsers cannot call adsb.lol / adsb.fi directly (no CORS). If the repository has the
+      # secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, deploy relay/cloudflare-worker.js (free plan)
+      # and bake its URL into the build. Alternatively set the repository variable RELAY_URL by hand.
+      - name: Deploy data relay (Cloudflare Worker)
+        id: relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RELAY_URL: ${{ vars.RELAY_URL }}
+        run: |
+          url="$RELAY_URL"
+          if [ -z "$url" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            npx --yes wrangler@4 deploy relay/cloudflare-worker.js --name stratosphere-relay --compatibility-date 2025-01-01 | tee wrangler.log
+            url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' wrangler.log | head -1)
+          fi
+          if [ -n "$url" ]; then echo "Relay: $url"; else echo "::warning::Sin relay de datos: la web solo podrá usar fuentes con CORS. Ver README (GitHub Pages y el relay de datos)."; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
       - run: npm run build
+        env:
+          VITE_RELAY: ${{ steps.relay.outputs.url }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -1,14 +1,18 @@
 // Network helper: direct CORS requests where providers allow it, otherwise through the data relay
 // (local dev/preview server, desktop app, or a user-deployed Cloudflare Worker).
-const NO_CORS = new Set(['api.adsb.lol']);
+// Hosts that send no CORS headers (or need a key in the browser): only usable through a relay.
+export const NO_CORS = new Set(['api.adsb.lol', 'opendata.adsb.fi', 'api.airplanes.live']);
 const relayFailed = { v: false };
 
 export function relayBase() {
   const custom = localStorage.getItem('sr.relay');
   if (custom) return custom.replace(/\/$/, '');
+  // relay baked in at build time (GitHub Pages: repository variable RELAY_URL)
+  if (import.meta.env.VITE_RELAY) return String(import.meta.env.VITE_RELAY).replace(/\/$/, '');
   if (window.SR_DESKTOP || /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname)) return new URL('relay', location.origin + '/').toString();
   return null;
 }
+export const hasRelay = () => !!relayBase() && !relayFailed.v;
 export const viaRelay = url => `${relayBase()}?url=${encodeURIComponent(url)}`;
 
 export async function apiFetch(url, opts = {}) {
