@@ -74,7 +74,9 @@ export class TrafficFeed {
   async fetchRegionalOpenSky() {
     const { lat, lon, radiusNm } = this.region;
     const dLat = Math.min(4.5, radiusNm * NM / 111000), dLon = Math.min(5.5, dLat / Math.max(0.2, Math.cos(lat * Math.PI / 180)));
-    const url = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
+    // keep the box inside valid ranges (poles, antimeridian); one box per request keeps it at 1 credit
+    const cl = (v, a) => Math.max(-a, Math.min(a, v)).toFixed(3);
+    const url = `https://opensky-network.org/api/states/all?lamin=${cl(lat - dLat, 90)}&lomin=${cl(lon - dLon, 180)}&lamax=${cl(lat + dLat, 90)}&lomax=${cl(lon + dLon, 180)}`;
     const r = await apiFetch(url, { cache: 'no-store' });
     const rem = r.headers.get('X-Rate-Limit-Remaining');
     if (rem != null) this.openskyRemaining = +rem;
@@ -96,7 +98,10 @@ export class TrafficFeed {
   }
   async fetchRegional() {
     this.busyR = true; this.lastRegional = now();
-    if (!hasRelay()) {
+    const relay = hasRelay();
+    if (relay && this._openskyMode) { this.regionalInterval = this.baseInterval; this.failR = 0; } // back on a relay: drop OpenSky pacing
+    this._openskyMode = !relay;
+    if (!relay) {
       try { await this.fetchRegionalOpenSky(); }
       catch (e) { this.status.error = String(e.message || e); this.status.noRelay = true; this.failR = Math.min(6, this.failR + 1); }
       this.busyR = false; return;

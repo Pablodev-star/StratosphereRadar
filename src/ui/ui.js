@@ -106,7 +106,7 @@ export class UI {
     el.append(seg([['ft', 'ft / kt'], ['m', 'm / km/h']], () => this.app.units, v => { this.app.units = v; localStorage.setItem('sr.units', v); }));
     el.append(h('h3', {}, 'Relay de datos'));
     const relay = h('input', { type: 'url', class: 'textin', placeholder: 'https://tu-relay.workers.dev/relay', value: localStorage.getItem('sr.relay') || '',
-      onChange: e => { const v = e.target.value.trim(); if (v) localStorage.setItem('sr.relay', v); else localStorage.removeItem('sr.relay'); this.toast(v ? 'Relay guardado' : 'Relay eliminado'); } });
+      onChange: e => { const v = e.target.value.trim(); if (v) localStorage.setItem('sr.relay', v); else localStorage.removeItem('sr.relay'); this.toast(v ? 'Relay guardado' : 'Relay eliminado'); this.app.traffic.feed.poll(true); } });
     el.append(relay, h('p', { class: 'note' }, 'Algunas fuentes (adsb.lol) no permiten CORS desde el navegador. La versión de escritorio y el servidor local incluyen relay; en GitHub Pages puedes desplegar el Worker de Cloudflare de /relay.'));
     el.append(h('p', { class: 'note' }, 'Sin anuncios, sin cuentas. Todo se renderiza en tu dispositivo con datos abiertos en tiempo real.'));
     return el;
